@@ -23,14 +23,31 @@ Qui puoi modificare:
 
 Dopo aver salvato `site-config.json`, aggiorna il browser. Se il server e' stato avviato con `npm start`, non serve modificare HTML o JavaScript.
 
-## Come gestire i prodotti
+## Come gestire categorie e prodotti
+
+Prima di usare la gestione categorie, esegui una sola volta questo SQL nel pannello SQL di Supabase:
+
+```sql
+create table if not exists public.categories (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists categories_name_lower_uidx on public.categories (lower(name));
+insert into public.categories (name)
+values ('Letti'), ('Divani'), ('Poltrone'), ('Materassi')
+on conflict do nothing;
+grant select, insert on public.categories to service_role;
+```
+
+Poi:
 
 1. Apri `http://localhost:3000/admin`.
 2. Accedi con le credenziali presenti nel file `.env`.
-3. Compila nome, categoria, gli URL delle foto (uno per riga, massimo 12) e descrizione.
-4. Premi `Salva prodotto`.
+3. Nella sezione `Gestisci categorie`, inserisci il nome e premi `Aggiungi categoria`.
+4. Quando aggiungi o modifichi un prodotto, seleziona la categoria dall'elenco.
 
-Le categorie disponibili sono `Letti`, `Divani`, `Poltrone` e `Materassi`.
+Le categorie aggiunte vengono salvate in Supabase e compaiono automaticamente nei filtri del catalogo. Non occorre modificare il codice per aggiungerne altre.
 
 ### Migrazione Supabase per la galleria
 

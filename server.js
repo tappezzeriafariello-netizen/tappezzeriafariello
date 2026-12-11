@@ -200,10 +200,29 @@ function cleanProduct(body) {
   const description = String(body.description || '').trim().slice(0, 500);
   const requestedImages = Array.isArray(body.images) ? body.images : String(body.images || body.image || '').split(/\r?\n/);
   const images = [...new Set(requestedImages.map(image => String(image).trim()).filter(image => /^https?:\/\//i.test(image)))].slice(0, 12);
-  const validCategories = ['Letti', 'Divani', 'Poltrone', 'Materassi'];
-  if (!name || !validCategories.includes(category) || !description || !images.length) return null;
+  if (!name || !category || category.length > 60 || !description || !images.length) return null;
   return { name, category, description, image: images[0], images };
 }
+
+function cleanCategory(body) {
+  const name = String(body.name || '').trim().replace(/\s+/g, ' ');
+  if (!name || name.length > 60) return null;
+  return { name };
+}
+
+async function categoryExists(name) {
+  const categories = await supabaseRequest(`categories?name=eq.${encodeURIComponent(name)}&select=id&limit=1`);
+  return categories.length > 0;
+}
+
+app.get('/api/categories', async (req, res, next) => {
+  try {
+    const categories = await supabaseRequest('categories?select=id,name&order=name.asc');
+    res.json(categories.map(({ id, name }) => ({ id, name })));
+  } catch (error) {
+    next(error);
+  }
+});
 
 app.get('/api/products', async (req, res, next) => {
   try {
@@ -316,10 +335,30 @@ app.patch('/api/admin/messages/:id/read', requireAuth, async (req, res, next) =>
   }
 });
 
+app.post('/api/admin/categories', requireAuth, async (req, res, next) => {
+  const category = cleanCategory(req.body);
+  if (!category) return res.status(400).json({ error: 'Inserisci un nome categoria di massimo 60 caratteri.' });
+  try {
+    const existing = await supabaseRequest('categories?select=name');
+    if (existing.some(item => item.name.localeCompare(category.name, 'it', { sensitivity: 'accent' }) === 0)) {
+      return res.status(409).json({ error: 'Questa categoria esiste già.' });
+    }
+    const [saved] = await supabaseRequest('categories', {
+      method: 'POST',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify(category)
+    });
+    res.status(201).json({ id: saved.id, name: saved.name });
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.post('/api/admin/products', requireAuth, async (req, res, next) => {
   const product = cleanProduct(req.body);
   if (!product) return res.status(400).json({ error: 'Dati prodotto non validi.' });
   try {
+    if (!await categoryExists(product.category)) return res.status(400).json({ error: 'Seleziona una categoria esistente.' });
     const [saved] = await supabaseRequest('products', {
       method: 'POST',
       headers: { Prefer: 'return=representation' },
@@ -335,6 +374,7 @@ app.put('/api/admin/products/:id', requireAuth, async (req, res, next) => {
   const product = cleanProduct(req.body);
   if (!product) return res.status(400).json({ error: 'Dati prodotto non validi.' });
   try {
+    if (!await categoryExists(product.category)) return res.status(400).json({ error: 'Seleziona una categoria esistente.' });
     const updated = await supabaseRequest(`products?id=eq.${encodeURIComponent(req.params.id)}`, {
       method: 'PATCH',
       headers: { Prefer: 'return=representation' },
