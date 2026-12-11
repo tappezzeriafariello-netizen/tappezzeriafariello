@@ -33,12 +33,15 @@ create table if not exists public.categories (
   name text not null,
   created_at timestamptz not null default now()
 );
+alter table public.categories enable row level security;
 create unique index if not exists categories_name_lower_uidx on public.categories (lower(name));
 insert into public.categories (name)
 values ('Letti'), ('Divani'), ('Poltrone'), ('Materassi')
 on conflict do nothing;
 grant select, insert on public.categories to service_role;
 ```
+
+Lascia RLS attivo: il server usa `SUPABASE_SERVICE_ROLE_KEY`, che bypassa RLS. Non esporre mai questa chiave nel browser.
 
 Poi:
 
