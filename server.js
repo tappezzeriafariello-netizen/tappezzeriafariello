@@ -414,6 +414,10 @@ app.get('/favicon.ico', (req, res) => res.sendFile(path.join(root, 'favicon.ico'
 
 app.use((error, req, res, next) => {
   if (error instanceof SyntaxError && error.status === 400) return res.status(400).json({ error: 'JSON non valido.' });
+  if (/PGRST205|42P01/.test(String(error.message)) && /categories/i.test(String(error.message))) {
+    console.error('Tabella categorie Supabase non configurata:', error.message);
+    return res.status(503).json({ error: 'La gestione categorie non è ancora configurata in Supabase. Esegui una volta lo script SQL “Gestione categorie e prodotti” in GUIDA.md.' });
+  }
   next(error);
 });
 
